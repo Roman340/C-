@@ -5,6 +5,13 @@ namespace WinFormsApp4
     public partial class Form1 : Form
     {
         private readonly Dictionary<string, Action> _actions;
+        private readonly Dictionary<string, Action> _hangle;
+
+        private double firstNumber = 0;
+        private double lastNumber = 0;
+        private double resultNUmber = 0;
+
+        private string hangle = "";
 
         public Form1()
         {
@@ -13,20 +20,55 @@ namespace WinFormsApp4
             // Инициализируем словарь действий
             _actions = new Dictionary<string, Action>
             {
-                { "<-",  () => { if (textBox1.Text.Length > 0) textBox1.Text = textBox1.Text[..^1]; } },
-                { "c",   () => textBox1.Text = "" },
-                { "ce",  () => textBox1.Text = "" },
-                { "Кор", () => textBox1.Text += "sqrt(" }, // DataTable понимает sqrt(x)
-                { "x^2", () => textBox1.Text += "^2" },
-                { "1/x", () => textBox1.Text += "1/" },
+                { "c",   () => {textBox2.Text = ""; textBox3.Text = ""; hangle = ""; firstNumber = 0; lastNumber = 0; resultNUmber = 0; } },
+                { "ce",  () => textBox2.Text = "" },
+                { "Кор", () => NextOperation("sqrt") },
+                { "x^2", () => NextOperation("^2") },
+                { "1/x", () => NextOperation("1/") },
                 { "=",   Result },
-                { ",",   () => textBox1.Text += "," } // DataTable требует точку вместо запятой
+                { ",",   () => textBox2.Text += "," },
+                { "+", () =>  NextOperation("+")},
+                { "-", () =>  NextOperation("-")},
+                { "/", () =>  NextOperation("/")},
+                { "*", () =>  NextOperation("*")},
             };
+
+            _hangle = new Dictionary<string, Action>
+            {
+                { "+", () => resultNUmber = firstNumber + lastNumber },
+                { "-", () => resultNUmber = firstNumber - lastNumber },
+                { "/", () => resultNUmber = firstNumber / lastNumber },
+                { "*", () => resultNUmber = firstNumber * lastNumber },
+                { "sqrt", () => resultNUmber = Math.Sqrt(lastNumber) },
+                { "^2", () => resultNUmber = firstNumber * firstNumber },
+                { "1/", () => resultNUmber = 1 / lastNumber },
+            };
+        }
+
+        private void NextOperation(string nextOperator)
+        {
+            double.TryParse(textBox2.Text, out double currentNUmber);
+
+            if (!string.IsNullOrEmpty(hangle)) 
+            { 
+                lastNumber = currentNUmber;
+                _hangle[hangle]();
+                firstNumber = resultNUmber;
+                textBox3.Text += $"{hangle} {lastNumber}";
+            }
+            else
+            {
+                firstNumber = currentNUmber;
+                textBox3.Text = $"{firstNumber} {nextOperator} ";
+            }
+
+            hangle = nextOperator;
+            textBox2.Text = "";
         }
 
         private void HandleClick(object sender, EventArgs e)
         {
-            if (sender is not Button button) return;
+            if (sender is not RoundedButton button) return;
 
             string key = button.Text;
 
@@ -36,57 +78,23 @@ namespace WinFormsApp4
             }
             else
             {
-                // Для всех остальных кнопок (цифры, +, -, *, /) просто добавляем текст
-                textBox1.Text += key;
+                textBox2.Text += key;
             }
         }
 
         private void Result()
         {
-            if (string.IsNullOrWhiteSpace(textBox1.Text)) return;
+            //if (string.IsNullOrWhiteSpace(textBox2.Text)) return;
 
-            try
+            double.TryParse(textBox2.Text, out lastNumber);
+
+            if (_hangle.TryGetValue(hangle, out var calculateAction))
             {
-                // Используем InvariantCulture, чтобы точка всегда была разделителем
-                string expr = textBox1.Text.Replace(",", ".");
+                calculateAction();
 
-                // 1. Обработка КОРНЯ: sqrt(число)
-                // Находит sqrt(9), sqrt(144) и т.д.
-                var sqrtMatch = System.Text.RegularExpressions.Regex.Match(expr, @"sqrt\(([^)]+)\)");
-                while (sqrtMatch.Success)
-                {
-                    if (double.TryParse(sqrtMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out double val))
-                    {
-                        string res = Math.Sqrt(val).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        expr = expr.Replace(sqrtMatch.Value, res);
-                    }
-                    sqrtMatch = System.Text.RegularExpressions.Regex.Match(expr, @"sqrt\(([^)]+)\)");
-                }
-
-                // 2. Обработка СТЕПЕНИ: число^число
-                // Находит 2^3, 5^2 и т.д.
-                var powMatch = System.Text.RegularExpressions.Regex.Match(expr, @"(\d+(\.\d+)?)\^(\d+(\.\d+)?)");
-                while (powMatch.Success)
-                {
-                    double baseNum = double.Parse(powMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    double expNum = double.Parse(powMatch.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
-
-                    string res = Math.Pow(baseNum, expNum).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    expr = expr.Replace(powMatch.Value, res);
-
-                    powMatch = System.Text.RegularExpressions.Regex.Match(expr, @"(\d+(\.\d+)?)\^(\d+(\.\d+)?)");
-                }
-
-                // 3. Финальный расчет базовой арифметики (+ - * /)
-                var finalResult = new DataTable().Compute(expr, null);
-                textBox1.Text = finalResult.ToString();
-            }
-            catch (Exception)
-            {
-                textBox1.Text = "Ошибка";
+                textBox3.Text = $"{firstNumber} {hangle} {lastNumber}";
+                textBox2.Text = resultNUmber.ToString();
             }
         }
-
-
     }
 }
